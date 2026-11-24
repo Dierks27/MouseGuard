@@ -1,0 +1,19 @@
+{
+	"required": true,
+	"minVersion": "0.8",
+	"package": "io.github.dierks27.mouseguard.mixin",
+	"plugin": "io.github.dierks27.mouseguard.mixin.MouseGuardMixinPlugin",
+	"compatibilityLevel": "JAVA_25",
+	"client": [
+		"InputConstantsMixin",
+		"SDLEventHandlerMixin",
+		"WindowMixin",
+		"compat.controlify.CursorUtilsMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	},
+	"overwrites": {
+		"requireAnnotations": true
+	}
+}

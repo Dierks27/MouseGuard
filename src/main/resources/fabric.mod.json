@@ -1,0 +1,31 @@
+{
+	"schemaVersion": 1,
+	"id": "mouse-guard",
+	"version": "${version}",
+	"name": "Mouse Guard",
+	"description": "While this game's window is not focused, it never moves or captures the real mouse cursor and ignores real mouse input. For running two Minecraft windows on one PC, one played with a controller.",
+	"authors": ["Dierks27"],
+	"contact": {
+		"sources": "https://github.com/Dierks27/MouseGuard",
+		"issues": "https://github.com/Dierks27/MouseGuard/issues"
+	},
+	"license": "MIT",
+	"environment": "client",
+	"entrypoints": {
+		"client": ["io.github.dierks27.mouseguard.MouseGuardClient"]
+	},
+	"mixins": [
+		{
+			"config": "mouse-guard.mixins.json",
+			"environment": "client"
+		}
+	],
+	"depends": {
+		"fabricloader": ">=0.19",
+		"minecraft": ">=26.3 <26.4",
+		"java": ">=25"
+	},
+	"suggests": {
+		"controlify": "*"
+	}
+}

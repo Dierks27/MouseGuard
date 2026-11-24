@@ -1,0 +1,81 @@
+plugins {
+	id 'net.fabricmc.fabric-loom' version "${loom_version}"
+}
+
+base {
+	archivesName = project.archives_base_name
+}
+
+repositories {
+	// Only used for the optional dev-time Controlify run (-PwithControlify).
+	exclusiveContent {
+		forRepository {
+			maven {
+				name = 'Modrinth'
+				url = 'https://api.modrinth.com/maven'
+			}
+		}
+		filter {
+			includeGroup 'maven.modrinth'
+		}
+	}
+}
+
+dependencies {
+	minecraft "com.mojang:minecraft:${project.minecraft_version}"
+	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+
+	testImplementation platform('org.junit:junit-bom:5.13.4')
+	testImplementation 'org.junit.jupiter:junit-jupiter'
+	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+
+	// Dev-only: run the client with Controlify present to check the optional mixins apply.
+	// Never bundled into the release jar.
+	if (project.hasProperty('withControlify')) {
+		localRuntime 'maven.modrinth:controlify:3.5.3+mc26.3'
+		localRuntime 'maven.modrinth:yacl:3.9.7+26.3-fabric'
+		localRuntime 'net.fabricmc.fabric-api:fabric-api:0.167.0+26.3'
+	}
+}
+
+loom {
+	runs {
+		client {
+			// Dev smoke check: log which mixins are applied and export the patched classes to run/.mixin.out.
+			vmArg '-Dmixin.debug.verbose=true'
+			vmArg '-Dmixin.debug.export=true'
+			vmArg '-Dmouseguard.devCheck=true'
+		}
+	}
+}
+
+processResources {
+	def version = project.version
+	inputs.property 'version', version
+
+	filesMatching('fabric.mod.json') {
+		expand 'version': version
+	}
+}
+
+tasks.withType(JavaCompile).configureEach {
+	it.options.release = 25
+}
+
+java {
+	sourceCompatibility = JavaVersion.VERSION_25
+	targetCompatibility = JavaVersion.VERSION_25
+}
+
+test {
+	useJUnitPlatform()
+}
+
+jar {
+	def projectName = project.name
+	inputs.property 'projectName', projectName
+
+	from('LICENSE') {
+		rename { "${it}_${projectName}" }
+	}
+}
