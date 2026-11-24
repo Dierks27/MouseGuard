@@ -6,6 +6,11 @@ on:
     tags: ['v*']
   pull_request:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Create a GitHub release with this tag (e.g. v1.0.0) from the built jar. Leave empty to only build.'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -33,7 +38,7 @@ jobs:
           if-no-files-found: error
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.release_tag != ''
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -49,8 +54,10 @@ jobs:
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ inputs.release_tag || github.ref_name }}
         run: |
+          # On a manual run the tag is created at the commit that was just built.
           gh release create "$TAG" dist/*.jar \
+            --target "$GITHUB_SHA" \
             --title "Mouse Guard ${TAG#v}" \
             --notes-file RELEASE_NOTES.md
