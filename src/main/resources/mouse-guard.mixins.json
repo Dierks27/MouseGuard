@@ -8,7 +8,15 @@
 		"InputConstantsMixin",
 		"SDLEventHandlerMixin",
 		"WindowMixin",
-		"compat.controlify.CursorUtilsMixin"
+		"compat.controlify.Controllers3Mixin",
+		"compat.controlify.Controllers4Mixin",
+		"compat.controlify.CursorUtilsMixin",
+		"watch.EventsMixin",
+		"watch.FramerateLimitTrackerMixin",
+		"watch.GlSurfaceMixin",
+		"watch.MinecraftMixin",
+		"watch.WindowEventsMixin",
+		"watch.WindowInvoker"
 	],
 	"injectors": {
 		"defaultRequire": 1

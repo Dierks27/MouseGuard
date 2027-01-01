@@ -12,7 +12,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * Controlify's {@code CursorUtils} is the only place Controlify touches the real cursor directly (checked against
- * Controlify 3.5.3+mc26.3):
+ * Controlify 3.5.3+mc26.3 and 4.1.0+mc26.3; version 4 only moved the class to another package):
  * <ul>
  *     <li>{@code setPosition}: {@code SDL_WarpMouseInWindow}, used to move the real cursor to the virtual mouse
  *     position (mixed input mode).</li>
@@ -24,7 +24,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * Controlify change can't stop the game from starting; the vanilla guards still apply.
  */
 @Pseudo
-@Mixin(targets = "dev.isxander.controlify.utils.CursorUtils")
+@Mixin(targets = {
+		"dev.isxander.controlify.utils.CursorUtils", // Controlify 3
+		"dev.isxander.controlify.impl.utils.CursorUtils" // Controlify 4
+})
 public abstract class CursorUtilsMixin {
 	@Inject(method = "setPosition", at = @At("HEAD"), cancellable = true, require = 0)
 	private static void mouseGuard$setPosition(Window window, float x, float y, CallbackInfo ci) {

@@ -30,9 +30,11 @@ dependencies {
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 
 	// Dev-only: run the client with Controlify present to check the optional mixins apply.
+	// -PwithControlify alone means 3.5.3; -PwithControlify=4.1.0 takes another version.
 	// Never bundled into the release jar.
 	if (project.hasProperty('withControlify')) {
-		localRuntime 'maven.modrinth:controlify:3.5.3+mc26.3'
+		def controlify = project.property('withControlify') ?: '3.5.3'
+		localRuntime "maven.modrinth:controlify:${controlify}+mc26.3"
 		localRuntime 'maven.modrinth:yacl:3.9.7+26.3-fabric'
 		localRuntime 'net.fabricmc.fabric-api:fabric-api:0.167.0+26.3'
 	}
