@@ -5,7 +5,8 @@ For **Minecraft 26.3** with Fabric Loader 0.19 or newer. Works with **Controlify
 ### New in 1.1.0
 
 - **Against the frozen picture (Windows):** asks Windows not to lay a still copy over the window when it wrongly thinks the game hangs, and lets the window answer Windows once a second.
-- **Freeze watch:** if the picture stands still anyway, `logs/freeze-watch.txt` says when, for how long, and what the game was doing. Send that one file after the next freeze. No names, chat or addresses are in it.
+- **Freeze watch:** if the picture stands still anyway, `logs/freeze-watch.txt` says when, for how long, and what the game was doing. Send that one file after the next freeze. No names or addresses are in it.
+- **You can help it:** when her picture stops, write just `freeze` into the chat of the *other* game, and `back` when it moves again. Her game notes the time and what it sees at that moment. Of the chat, the file only says that one of these words came: never who wrote it, never any other line.
 - **Lost picture:** if the game has lost its drawing surface, it tries again by itself.
 - **Controlify 4:** the mouse guard works there too. Use this version before updating Controlify.
 - New switches in `config/mouse-guard.json`; an existing file gets them added.

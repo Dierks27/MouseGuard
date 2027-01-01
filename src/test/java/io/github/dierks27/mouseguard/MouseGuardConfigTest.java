@@ -14,12 +14,12 @@ import org.junit.jupiter.api.io.TempDir;
 class MouseGuardConfigTest {
 	@Test
 	void defaultsAreOnExceptDebugAndTheIdleLimit() {
-		assertEquals(new MouseGuardConfig(true, false, true, true, true, false, true), MouseGuardConfig.DEFAULTS);
+		assertEquals(new MouseGuardConfig(true, false, true, true, true, false, true, true), MouseGuardConfig.DEFAULTS);
 	}
 
 	/** The defaults with the two switches of 1.0.0 set. */
 	private static MouseGuardConfig config(boolean enabled, boolean debug) {
-		return new MouseGuardConfig(enabled, debug, true, true, true, false, true);
+		return new MouseGuardConfig(enabled, debug, true, true, true, false, true, true);
 	}
 
 	@Test
@@ -38,7 +38,7 @@ class MouseGuardConfigTest {
 	void roundTrips() {
 		for (boolean e : new boolean[] {true, false}) {
 			for (boolean d : new boolean[] {true, false}) {
-				MouseGuardConfig c = new MouseGuardConfig(e, d, d, e, d, e, d);
+				MouseGuardConfig c = new MouseGuardConfig(e, d, d, e, d, e, d, e);
 				assertEquals(c, MouseGuardConfig.parse(c.toJson()));
 			}
 		}

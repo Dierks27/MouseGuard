@@ -18,6 +18,7 @@ import java.util.Map;
  * @param recoverPicture           if the game has lost its window surface and doesn't try again itself, make it try again
  * @param noIdleLimitWithController keep the normal frame rate while a controller is connected, even if nobody presses anything
  * @param freezeWatch              write {@code logs/freeze-watch.txt} when the picture stands still
+ * @param chatFlags                let the freeze watch note when somebody writes just "freeze" or "back" into the chat
  */
 public record MouseGuardConfig(
 		boolean enabled,
@@ -26,9 +27,10 @@ public record MouseGuardConfig(
 		boolean stayResponsive,
 		boolean recoverPicture,
 		boolean noIdleLimitWithController,
-		boolean freezeWatch
+		boolean freezeWatch,
+		boolean chatFlags
 ) {
-	public static final MouseGuardConfig DEFAULTS = new MouseGuardConfig(true, false, true, true, true, false, true);
+	public static final MouseGuardConfig DEFAULTS = new MouseGuardConfig(true, false, true, true, true, false, true, true);
 
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
@@ -46,7 +48,8 @@ public record MouseGuardConfig(
 				readBoolean(obj, "stayResponsive", DEFAULTS.stayResponsive()),
 				readBoolean(obj, "recoverPicture", DEFAULTS.recoverPicture()),
 				readBoolean(obj, "noIdleLimitWithController", DEFAULTS.noIdleLimitWithController()),
-				readBoolean(obj, "freezeWatch", DEFAULTS.freezeWatch()));
+				readBoolean(obj, "freezeWatch", DEFAULTS.freezeWatch()),
+				readBoolean(obj, "chatFlags", DEFAULTS.chatFlags()));
 	}
 
 	/**
@@ -98,6 +101,7 @@ public record MouseGuardConfig(
 		map.put("recoverPicture", recoverPicture);
 		map.put("noIdleLimitWithController", noIdleLimitWithController);
 		map.put("freezeWatch", freezeWatch);
+		map.put("chatFlags", chatFlags);
 		return map;
 	}
 

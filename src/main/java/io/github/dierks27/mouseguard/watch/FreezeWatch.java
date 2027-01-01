@@ -18,8 +18,8 @@ import net.minecraft.client.Minecraft;
 
 /**
  * A small thread of its own that looks four times a second whether pictures still arrive, and whether Windows still holds
- * the window for alive. What it finds goes into {@code logs/freeze-watch.txt}. The file holds no names, chat, addresses,
- * file paths or window titles.
+ * the window for alive. What it finds goes into {@code logs/freeze-watch.txt}. The file holds no names, addresses,
+ * file paths or window titles, and of the chat only that somebody wrote "freeze" or "back" ({@link ChatFlags}).
  * <p>
  * It also sends the empty messages of {@code stayResponsive}, so the game does no extra work. It never touches a file
  * itself ({@link ReportWriter} does), so a slow disk stops neither the messages nor the watch.
@@ -56,6 +56,7 @@ public final class FreezeWatch implements Runnable {
 	private final Report report;
 	private final Supplier<String> heading;
 	private final BooleanSupplier inWorld;
+	private final ChatFlags flags;
 	private final FreezeDetector freeze = new FreezeDetector();
 	private final NotRespondingDetector hung = new NotRespondingDetector();
 
@@ -96,6 +97,9 @@ public final class FreezeWatch implements Runnable {
 	private Counters secondAgo;
 	private Counters twoSecondsAgo;
 
+	// What somebody else has flagged by chat.
+	private Flagged flagged;
+
 	// The quiet report.
 	private Counters atQuietStart;
 	private long longestGapMs;
@@ -105,7 +109,20 @@ public final class FreezeWatch implements Runnable {
 	private long looks;
 	private long focusedLooks;
 
-	private record Counters(long atMs, long pictures, long gcCount, long gcMs, long swapFailures, long cpuMs) {
+	private record Counters(long atMs, long pictures, long gcCount, long gcMs, long swapFailures, long cpuMs, long ticks) {
+	}
+
+	/** The time since somebody flagged that the picture stands still, until they say it is back. */
+	private static final class Flagged {
+		private final long sinceMs;
+		private final long picturesBefore = GamePulse.pictures;
+		private final long ticksBefore = GamePulse.ticks;
+		private long longestGapMs;
+		private boolean notResponding;
+
+		private Flagged(long sinceMs) {
+			this.sinceMs = sinceMs;
+		}
 	}
 
 	/** Adds up the "not responding" stretches, so a flickering one costs a line a minute and not a report each. */
@@ -125,13 +142,15 @@ public final class FreezeWatch implements Runnable {
 		}
 	}
 
-	FreezeWatch(boolean write, boolean nudging, Desktop windows, Report report, Supplier<String> heading, BooleanSupplier inWorld) {
+	FreezeWatch(boolean write, boolean nudging, Desktop windows, Report report, Supplier<String> heading, BooleanSupplier inWorld,
+			ChatFlags flags) {
 		this.write = write;
 		this.nudging = nudging && windows != null;
 		this.windows = windows;
 		this.report = report;
 		this.heading = heading;
 		this.inWorld = inWorld;
+		this.flags = flags;
 	}
 
 	/** Called once at start-up. */
@@ -158,17 +177,21 @@ public final class FreezeWatch implements Runnable {
 		ReportWriter writer = new ReportWriter(log::append);
 		boolean ghosts = !ghostingOff;
 		boolean nudging = config.stayResponsive();
+		ChatFlags flags = new ChatFlags();
 		FreezeWatch watch = new FreezeWatch(config.freezeWatch(), nudging, windows, writer, () -> {
 			String heading = heading(windows, ghosts, nudging);
 			log.setHeading(heading);
 			return heading;
-		}, FreezeWatch::stillInWorld);
+		}, FreezeWatch::stillInWorld, flags);
 		Thread thread = new Thread(watch, "Mouse Guard freeze watch");
 		thread.setDaemon(true);
 		// When the PC is busy this thread should still get its few microseconds, or it can't tell what was busy.
 		thread.setPriority(Thread.NORM_PRIORITY + 1);
 		writer.start();
 		thread.start();
+		if (config.freezeWatch() && config.chatFlags()) {
+			ChatSide.flags = flags;
+		}
 	}
 
 	// ---------------------------------------------------------------- the loop
@@ -234,9 +257,8 @@ public final class FreezeWatch implements Runnable {
 		boolean inWorld = this.inWorld.getAsBoolean();
 		boolean watching = state.inWorld() && !state.loading() && !state.minimised() && inWorld
 				&& !(windows != null && Boolean.TRUE.equals(windows.isMinimised()));
-		if (!headerWritten && watching) {
-			headerWritten = true;
-			report.writeWithMemory(heading.get());
+		if (watching) {
+			writeHeader();
 		}
 		noticeMissingHooks(now, inWorld);
 
@@ -270,11 +292,19 @@ public final class FreezeWatch implements Runnable {
 		}
 
 		lookAtNotResponding(now, state, watching, notResponding, ghost);
+		lookAtFlags(now, state, watching, notResponding, ghost);
 
 		if (!watching || freeze.spell.isActive() || hung.spell.isActive()) {
 			atQuietStart = null;
 		} else {
 			quietLook(now, state);
+		}
+	}
+
+	private void writeHeader() {
+		if (!headerWritten) {
+			headerWritten = true;
+			report.writeWithMemory(heading.get());
 		}
 	}
 
@@ -501,6 +531,108 @@ public final class FreezeWatch implements Runnable {
 				: "the game kept drawing, except for " + Words.seconds(longestGapMs) + " at the longest (see the FREEZE entries)";
 	}
 
+	// ---------------------------------------------------------------- somebody else says what they see
+
+	private void lookAtFlags(long now, GamePulse.Snapshot state, boolean watching, boolean notResponding, boolean ghost) {
+		if (flagged != null) {
+			flagged.longestGapMs = Math.max(flagged.longestGapMs, now - GamePulse.lastPictureSignMs());
+			flagged.notResponding |= notResponding;
+		}
+		for (ChatFlags.News news = flags.next(); news != null; news = flags.next()) {
+			ChatFlags.Flag flag = news.flag();
+			if (news.heldUpMs() >= 0) {
+				report.write("  (FLAG " + flag.number() + ": the game itself only got to that chat line " + Words.seconds(news.heldUpMs())
+						+ " after it had arrived)\n");
+			} else {
+				writeHeader();
+				writeFlag(now, state, flag, watching, notResponding, ghost);
+			}
+		}
+	}
+
+	private void writeFlag(long now, GamePulse.Snapshot state, ChatFlags.Flag flag, boolean watching, boolean notResponding, boolean ghost) {
+		StringBuilder out = new StringBuilder("\n=== ").append(flag.clock().format(TIME)).append("  FLAG ").append(flag.number())
+				.append(" from outside, by chat: ").append(flag.word().meaning);
+		if (flag.word() == ChatWord.BACK) {
+			out.append(flagged == null ? " (nobody had flagged that it stood still)"
+					: ", " + Words.seconds(flag.atMs() - flagged.sinceMs) + " after it was flagged");
+		}
+		out.append(" ===\n");
+		long gap = now - GamePulse.lastPictureSignMs();
+		boolean counted = GamePulse.canCountPictures();
+		out.append("  this watch:   ").append(flagVerdict(flag.word(), watching, gap, verdict(notResponding,
+				counted ? GamePulse.ticks - GamePulse.ticksAtLastPicture : 0,
+				counted ? GamePulse.frames - GamePulse.framesAtLastPicture : Long.MAX_VALUE, gap), notResponding, ghost)).append('\n');
+		if (flag.word() == ChatWord.BACK && flagged != null) {
+			out.append("  in between:   ").append(GamePulse.pictures - flagged.picturesBefore).append(" pictures and ")
+					.append(GamePulse.ticks - flagged.ticksBefore).append(" ticks; longest time without a picture about ")
+					.append(Words.seconds(flagged.longestGapMs)).append("; not responding: ")
+					.append(windows == null ? "(not Windows)" : Words.yesNo(flagged.notResponding)).append('\n');
+		}
+		if (flag.number() > MAX_FULL_REPORTS) {
+			report.write(out.toString());
+		} else {
+			writeFlagDetails(out, now, state, flag, gap);
+		}
+		if (flag.number() == ChatFlags.MAX_FLAGS) {
+			report.write("(" + ChatFlags.MAX_FLAGS + " flags noted; no more until the game restarts)\n");
+		}
+		if (flag.word() == ChatWord.BACK) {
+			flagged = null;
+		} else if (flagged == null) {
+			flagged = new Flagged(flag.atMs());
+			flagged.longestGapMs = gap;
+			flagged.notResponding = notResponding;
+		}
+	}
+
+	private void writeFlagDetails(StringBuilder out, long now, GamePulse.Snapshot state, ChatFlags.Flag flag, long gap) {
+		if (flag.onItsWayMs() >= LATE_MS && flag.onItsWayMs() < 10 * MINUTE_MS) {
+			out.append("  on its way:   ").append(Words.seconds(flag.onItsWayMs())).append(" from the writer to this game, by the writer's clock\n");
+		}
+		if (now - flag.atMs() >= LATE_MS) {
+			out.append("  (this watch only came to look ").append(Words.seconds(now - flag.atMs())).append(" after that)\n");
+		}
+		Counters start = twoSecondsAgo != null ? twoSecondsAgo : secondAgo;
+		out.append("  pictures:     last one ").append(Words.seconds(gap)).append(" ago");
+		if (start != null) {
+			out.append("; in the last ").append(Words.seconds(now - start.atMs)).append(": ").append(GamePulse.pictures - start.pictures)
+					.append(" pictures, ").append(GamePulse.ticks - start.ticks).append(" ticks, ")
+					.append(GamePulse.swapFailures - start.swapFailures).append(" refused");
+		}
+		out.append('\n');
+		out.append("  last FREEZE:  ").append(freezes == 0 ? "none noticed so far"
+				: freeze.spell.isActive() && !freeze.spell.isCalmingDown() ? "number " + freezes + ", going on for " + Words.seconds(now - freeze.spell.startMs())
+				: "number " + freezes + ", over for " + Words.seconds(now - freeze.spell.startMs() - freeze.spell.durationMs(now)))
+				.append('\n');
+		out.append(facts(now, state));
+		out.append("  graphics:     longest wait for the card lately ").append(GamePulse.longestSubmitMs).append(" ms, longest showing of a picture ")
+				.append(GamePulse.longestSwapMs).append(" ms\n");
+		out.append("  now:          ").append(step(now));
+		if (windows != null) {
+			out.append("; ghost window over it: ").append(Words.yesNo(windows.isCoveredByGhost()));
+		}
+		out.append('\n').append(renderStack());
+		report.writeWithMemory(out.toString());
+	}
+
+	/** What we make of a flag. The most telling case: somebody sees a still picture, and the game knows nothing of it. */
+	static String flagVerdict(ChatWord word, boolean watching, long gapMs, String gapVerdict, boolean notResponding, boolean ghost) {
+		if (!watching) {
+			return "can't tell, because the game is loading, minimised or not in a world";
+		}
+		if (gapMs >= FreezeDetector.NO_PICTURE_MS) {
+			return (word == ChatWord.FREEZE ? "sees it too" : "still sees no new picture") + ", none for " + Words.seconds(gapMs) + "; " + gapVerdict;
+		}
+		if (notResponding) {
+			return "the game itself thinks it is drawing normally, but Windows calls its window \"not responding\""
+					+ (ghost ? " and has laid a still copy over it" : "");
+		}
+		return word == ChatWord.FREEZE
+				? "sees nothing of it; the game itself thinks it is drawing normally"
+				: "the game is drawing normally";
+	}
+
 	// ---------------------------------------------------------------- when all is well
 
 	/** Every five minutes one line, so a freeze nobody could measure shows as "the game thought all was well". */
@@ -554,7 +686,7 @@ public final class FreezeWatch implements Runnable {
 		if (thread != null && threads.isThreadCpuTimeSupported()) {
 			cpu = threads.getThreadCpuTime(thread.threadId()) / 1_000_000L;
 		}
-		return new Counters(now, GamePulse.pictures, gcCount, gcMs, GamePulse.swapFailures, cpu);
+		return new Counters(now, GamePulse.pictures, gcCount, gcMs, GamePulse.swapFailures, cpu, GamePulse.ticks);
 	}
 
 	private String windowsLine() {

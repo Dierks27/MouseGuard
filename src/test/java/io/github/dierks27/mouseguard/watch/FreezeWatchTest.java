@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -30,7 +31,8 @@ class FreezeWatchTest {
 			gameLog.add(line);
 		}
 	};
-	private final FreezeWatch watch = new FreezeWatch(true, true, windows, report, () -> "HEADING\n", () -> true);
+	private final ChatFlags flags = new ChatFlags();
+	private final FreezeWatch watch = new FreezeWatch(true, true, windows, report, () -> "HEADING\n", () -> true, flags);
 	private long now = 1_000_000;
 
 	private static final class Windows implements Desktop {
@@ -231,5 +233,77 @@ class FreezeWatchTest {
 	void fiveGoodMinutesAreAllWell() {
 		look(6 * 60_000, true, true);
 		assertEquals(1, count("all well for 5 min: 60 pictures/s"), text());
+	}
+
+	private Object flag(ChatWord word) {
+		Object line = new Object();
+		flags.arrived(line, word, now, LocalDateTime.of(2027, 1, 1, 12, 0, 7), -1);
+		return line;
+	}
+
+	@Test
+	void aFlagTheGameKnowsNothingOfIsSaidPlainly() {
+		look(10_000, true, true);
+		flag(ChatWord.FREEZE);
+		look(250, true, true);
+		assertEquals(1, file.size());
+		assertTrue(text().startsWith("\n=== 2027-01-01 12:00:07  FLAG 1 from outside, by chat: the picture stands still ===\n"
+				+ "  this watch:   sees nothing of it; the game itself thinks it is drawing normally\n"), text());
+		assertTrue(text().contains("last FREEZE:  none noticed so far"), text());
+		assertTrue(text().contains("not responding: no"), text());
+		assertTrue(text().contains("ghost window over it: no"), text());
+
+		look(11_750, true, true);
+		file.clear();
+		flag(ChatWord.BACK);
+		look(250, true, true);
+		assertTrue(text().contains("FLAG 2 from outside, by chat: the picture is back, 12.0 s after it was flagged ==="), text());
+		assertTrue(text().contains("this watch:   the game is drawing normally"), text());
+		assertTrue(text().contains("in between:   720 pictures and 240 ticks; longest time without a picture about 0.0 s; not responding: no"), text());
+
+		file.clear();
+		look(2000, true, true);
+		flag(ChatWord.BACK);
+		look(250, true, true);
+		assertTrue(text().contains("the picture is back (nobody had flagged that it stood still) ==="), text());
+		assertEquals(0, gameLog.size());
+	}
+
+	@Test
+	void aFlagDuringARealFreezeSaysSoAndHowLongTheLineHadToWait() {
+		look(3000, false, false);
+		file.clear();
+		Object line = flag(ChatWord.FREEZE);
+		look(250, false, false);
+		assertTrue(text().contains("this watch:   sees it too, none for 3.3 s; the whole game stood still"), text());
+		assertTrue(text().contains("last FREEZE:  number 1, going on for 3.3 s"), text());
+		look(5000, false, false);
+		flags.reached(line, now);
+		look(4000, true, true);
+		assertEquals(1, count("(FLAG 1: the game itself only got to that chat line 5.3 s after it had arrived)"));
+		flag(ChatWord.BACK);
+		look(250, true, true);
+		assertTrue(text().contains("longest time without a picture about 8."), text());
+		assertTrue(text().contains("last FREEZE:  number 1, over for 4."), text());
+	}
+
+	@Test
+	void aFlagWhileWindowsHoldsTheWindowForDeadNamesWindows() {
+		windows.hung = true;
+		look(3000, true, true);
+		flag(ChatWord.FREEZE);
+		look(250, true, true);
+		assertTrue(text().contains("drawing normally, but Windows calls its window \"not responding\"\n"), text());
+	}
+
+	@Test
+	void aHundredFlagsStaySmall() {
+		for (int i = 0; i < 300; i++) {
+			flag(ChatWord.FREEZE);
+			look(2000, true, true);
+		}
+		assertEquals(100, count(" FLAG "));
+		assertEquals(1, count("no more until the game restarts"));
+		assertTrue(text().length() < 100_000, "" + text().length());
 	}
 }

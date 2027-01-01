@@ -16,20 +16,21 @@ Now and then her picture froze for a while and came back by itself, while the ga
 2. **It keeps watch.** If no new picture appears for a second, or Windows calls her window "not responding", the file `logs/freeze-watch.txt` says when, for how long, and what the game was doing. Some causes it can only write down, not cure: a graphics card busy with the other game, or a PC short of memory.
 3. **It works with Controlify 3.5.3 and 4.1.0.** Controlify 4 moved some of its code; Mouse Guard 1.0.0 would silently stop guarding that part of the mouse there. Controlify 4 also brings a newer controller library; one player reports in #1013 that the false "not responding" was gone with it. So updating Controlify is the stronger cure, if this is the cause. Copy her `config` folder first: Controlify 3 can't read the settings of Controlify 4.
 
-### If it freezes again: bring the picture back, then send one file
+### If it freezes again: flag it, bring the picture back, then send one file
 
-1. Note the time. Press **Alt+Tab** until her window is in front; a click into it may not be enough. Waiting helps too.
+1. Write `freeze` into the chat of the **other** game, nothing else in the line, and `back` when her picture moves again. Her game notes the time and what it sees at that moment, even while it stands still. Then press **Alt+Tab** until her window is in front; a click into it may not be enough. Waiting helps too.
 2. In Prism, right-click her instance → **Folder** → open `logs` (in some versions inside `minecraft` or `.minecraft`).
 3. Send `freeze-watch.txt`. It can be taken while the game runs.
 
-The file stays under 1 MB. It contains times, window states, memory use, the names of the graphics card and the mods, and what the program was doing. It contains no player names, chat, server addresses, folder paths or window titles.
+The file stays under 1 MB. It contains times, window states, memory use, the names of the graphics card and the mods, and what the program was doing. It contains no player names, server addresses, folder paths or window titles. To catch the two words, the mod looks at the chat lines that arrive; the file only says that "freeze" or "back" came and when, never who wrote it, and never any other line.
 
-The file has two kinds of entries:
+The file has three kinds of entries:
 
 - **FREEZE**: no new picture for a second or more. The last line says whether the whole game stood still or only its picture, and the longest time without one.
 - **NOT RESPONDING**: the game went on drawing, but Windows held its window for dead. With Windows' still copies switched off, she may not have seen anything of it. If this happens every few seconds, it is summed up once a minute.
+- **FLAG**: somebody wrote `freeze` or `back` in the chat. Below it stands what the watch saw at that moment. The most telling case is "sees nothing of it; the game itself thinks it is drawing normally". After `back` it also says how long it was, and whether pictures came in between.
 
-If a freeze was *not* noticed, the file is useful too: every five minutes it says "all well", with the longest gap between two pictures. That would mean the game and Windows both thought everything was fine, and may point to the graphics driver or an overlay.
+If a freeze was *not* noticed or flagged, the file is useful too: every five minutes it says "all well", with the longest gap between two pictures. That would mean the game and Windows both thought everything was fine, and may point to the graphics driver or an overlay.
 
 Windows may no longer write "(Not Responding)" into the title of her window, because that belongs to the still copy. The file tells it instead.
 
@@ -54,7 +55,8 @@ The first launch creates `config/mouse-guard.json` in the instance folder (Prism
   "stayResponsive": true,
   "recoverPicture": true,
   "noIdleLimitWithController": false,
-  "freezeWatch": true
+  "freezeWatch": true,
+  "chatFlags": true
 }
 ```
 
@@ -65,6 +67,7 @@ The first launch creates `config/mouse-guard.json` in the instance folder (Prism
 - `recoverPicture`: if the game has lost its drawing surface and doesn't try again by itself, or wrongly thinks it is minimised, it is told to set the picture up again, as if the window had been resized. Happens after two seconds, then every five.
 - `noIdleLimitWithController`: while a controller is connected, no 30 or 10 pictures a second after 1 or 10 minutes without input. **Off**, because it makes the graphics card work for nobody, which could slow down the other window. Controlify already counts button presses and stick movements as input.
 - `freezeWatch`: writes `logs/freeze-watch.txt`.
+- `chatFlags`: the freeze watch notes when a chat message is nothing but `freeze` (or `freezes`, `freezing`, `froze`, `frozen`) or `back` (or `is back`, `unfrozen`). Capitals and `. ! ?` don't matter. "Don't freeze" or "come back" don't count. Chat must not be hidden in her game's chat settings, or the server doesn't send the line. `false`: the mod doesn't look at the chat at all.
 
 A file from version 1.0.0 gets the new switches added at the first start. Restart the game after changing the file.
 
@@ -87,6 +90,7 @@ Minecraft 26.x uses **SDL3** (not GLFW) for its window and mouse. The real curso
 - `DisableProcessWindowsGhosting` (user32, called once at start) switches ghost windows off for this process only.
 - The empty message is `WM_NULL`, sent with `PostMessage` to our own window, and only while the game is fetching its events. That it keeps Windows content is an educated guess; that it does no harm is certain enough to have it on.
 - `watch.FreezeWatch` is a thread of its own that looks four times a second at a few numbers the render thread leaves behind (`watch.GamePulse`), and asks Windows with `IsHungAppWindow`. Nothing waits for it. Stack traces are only taken during a freeze, once a second at first, at most thirty. Files are written by a second thread (`watch.ReportWriter`), so a slow disk holds up neither the watch nor the empty messages; if the disk was slow, the file says so.
+- The flags from the chat (`mixin.watch.ChatMixin`) are taken at the head of `ClientPacketListener.handlePlayerChat`, `handleSystemChat` and `handleDisguisedChat`. The game runs these on the network thread first, where they only put the line in a queue, and again on the main thread; so the word is noted while the main thread stands still, and if it got to the line more than a second later, the file says so. A line that a server plugin has put together (`[Rank] Name: freeze`, `<Name> freeze`, `Name » freeze`) counts only if the word is all that follows the name. At most one flag a second of each word, and a hundred until the game restarts.
 - The mixins in `mixin.watch` only take times and read flags. The one thing they change is the game's own "set up the surface again" flag, for `recoverPicture`. They have a mixin file of their own that is not `required`: if another mod or a later 26.3.x changes these places, the watch sees less or switches itself off, and the game still starts. The mouse guard itself stays strict.
 - There is no "pretend click": a real one would need the focus, which is exactly what this mod must not take.
 
@@ -100,6 +104,7 @@ Set-up: both games open, Jeff's window focused, the second player on a controlle
 4. The whole time, her controller keeps working, including in chest screens (Controlify's virtual mouse and snapping).
 5. Set `"enabled": false` in `config/mouse-guard.json` (or remove the jar) and restart her game. ✅ The bug comes back, which proves the mod is what fixed it. Set it back to `true` afterwards.
 6. Drag her window by its title bar and hold it still for three seconds while she is in a world. ✅ `logs/freeze-watch.txt` has a new entry (holding the title bar really does stop the game on Windows).
+7. Write `freeze` into the chat of the other game, and `back` a little later. ✅ The file has two new **FLAG** entries.
 
 ## Building
 

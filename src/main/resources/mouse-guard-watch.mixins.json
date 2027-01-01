@@ -4,6 +4,7 @@
 	"package": "io.github.dierks27.mouseguard.mixin.watch",
 	"compatibilityLevel": "JAVA_25",
 	"client": [
+		"ChatMixin",
 		"EventsMixin",
 		"FramerateLimitTrackerMixin",
 		"GlSurfaceMixin",
