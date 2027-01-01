@@ -8,6 +8,8 @@
 		"InputConstantsMixin",
 		"SDLEventHandlerMixin",
 		"WindowMixin",
+		"compat.controlify.Controllers3Mixin",
+		"compat.controlify.Controllers4Mixin",
 		"compat.controlify.CursorUtilsMixin"
 	],
 	"injectors": {

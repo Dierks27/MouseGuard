@@ -73,10 +73,28 @@ public final class MouseGuard {
 			return MouseGuardConfig.DEFAULTS;
 		}
 		try {
-			return MouseGuardConfig.parse(Files.readString(file, StandardCharsets.UTF_8));
+			String json = Files.readString(file, StandardCharsets.UTF_8);
+			MouseGuardConfig parsed = MouseGuardConfig.parse(json);
+			addMissingSwitches(file, json);
+			return parsed;
 		} catch (IOException | IllegalArgumentException e) {
-			LOGGER.warn("Could not read {} ({}); using defaults (enabled=true, debug=false). The file was left as it is.", file, e.getMessage());
+			LOGGER.warn("Could not read {} ({}); using defaults {}. The file was left as it is.",
+					file, e.getMessage(), MouseGuardConfig.DEFAULTS.switches());
 			return MouseGuardConfig.DEFAULTS;
+		}
+	}
+
+	/** Makes the switches of a newer version visible in a file written by an older one. */
+	private static void addMissingSwitches(Path file, String json) {
+		String updated = MouseGuardConfig.withMissingSwitches(json);
+		if (updated == null) {
+			return;
+		}
+		try {
+			Files.writeString(file, updated, StandardCharsets.UTF_8);
+			LOGGER.info("Added the new switches to {}", file);
+		} catch (IOException e) {
+			LOGGER.warn("Could not add the new switches to {}: {}", file, e.toString());
 		}
 	}
 
