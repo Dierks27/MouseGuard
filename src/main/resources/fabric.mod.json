@@ -18,6 +18,10 @@
 		{
 			"config": "mouse-guard.mixins.json",
 			"environment": "client"
+		},
+		{
+			"config": "mouse-guard-watch.mixins.json",
+			"environment": "client"
 		}
 	],
 	"depends": {

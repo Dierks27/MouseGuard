@@ -14,7 +14,7 @@ import org.lwjgl.system.SharedLibrary;
  * The few Windows functions we need, all from user32.dll and documented by Microsoft. None of them activates a window,
  * moves the cursor or waits for another program. On other systems every answer is "unknown" and nothing is done.
  */
-final class WindowsDesktop {
+final class WindowsDesktop implements Desktop {
 	private static final int WM_NULL = 0;
 	private static final int RECT_BYTES = 16;
 
@@ -62,8 +62,15 @@ final class WindowsDesktop {
 				SDLVideo.SDL_GetWindowProperties(sdlWindow), SDLVideo.SDL_PROP_WINDOW_WIN32_HWND_POINTER, 0L);
 	}
 
-	void setWindow(long hwnd) {
+	@Override
+	public void setWindow(long hwnd) {
 		this.hwnd = hwnd;
+	}
+
+	/** Handles are 32-bit numbers stretched to 64 bits, so a valid one may be negative; only 0 means "none". */
+	@Override
+	public boolean hasWindow() {
+		return hwnd != 0;
 	}
 
 	/** Lasts until the game closes and concerns only this game. */
@@ -76,19 +83,23 @@ final class WindowsDesktop {
 	}
 
 	/** Whether Windows holds our window for "not responding". */
-	Boolean isNotResponding() {
+	@Override
+	public Boolean isNotResponding() {
 		return ask(isHung);
 	}
 
-	Boolean isMinimised() {
+	@Override
+	public Boolean isMinimised() {
 		return ask(isIconic);
 	}
 
-	Boolean isVisible() {
+	@Override
+	public Boolean isVisible() {
 		return ask(isVisible);
 	}
 
-	Boolean isInFront() {
+	@Override
+	public Boolean isInFront() {
 		return hwnd == 0 || getForegroundWindow == 0 ? null : JNI.callP(getForegroundWindow) == hwnd;
 	}
 
@@ -101,13 +112,15 @@ final class WindowsDesktop {
 	 * Puts an empty message (WM_NULL, "does nothing") into our own window's queue and returns at once. The game's next
 	 * look for events fetches it, which shows Windows that the window answers. No focus, no cursor, no input.
 	 */
-	boolean nudge() {
+	@Override
+	public boolean nudge() {
 		long window = hwnd;
 		return window != 0 && postMessage != 0 && JNI.callPPPI(window, WM_NULL, 0L, 0L, postMessage) != 0;
 	}
 
 	/** Whether a Windows "ghost window" (the still copy laid over a program that doesn't answer) lies over our window. */
-	Boolean isCoveredByGhost() {
+	@Override
+	public Boolean isCoveredByGhost() {
 		long window = hwnd;
 		if (window == 0 || findWindow == 0 || getRect == 0) {
 			return null;

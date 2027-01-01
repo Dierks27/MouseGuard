@@ -10,13 +10,7 @@
 		"WindowMixin",
 		"compat.controlify.Controllers3Mixin",
 		"compat.controlify.Controllers4Mixin",
-		"compat.controlify.CursorUtilsMixin",
-		"watch.EventsMixin",
-		"watch.FramerateLimitTrackerMixin",
-		"watch.GlSurfaceMixin",
-		"watch.MinecraftMixin",
-		"watch.WindowEventsMixin",
-		"watch.WindowInvoker"
+		"compat.controlify.CursorUtilsMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

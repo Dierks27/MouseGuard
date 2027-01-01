@@ -35,4 +35,19 @@ class BoundedLogTest {
 		log.append("y".repeat(5000));
 		assertTrue(Files.size(file) <= 1000);
 	}
+
+	@Test
+	void theHeadingSurvivesTheCut(@TempDir Path dir) throws IOException {
+		Path file = dir.resolve("f.txt");
+		BoundedLog log = new BoundedLog(file, 2000);
+		log.setHeading("heading: mods and graphics card\n");
+		for (int i = 0; i < 1000; i++) {
+			log.append("line " + i + "\n");
+			assertTrue(Files.size(file) <= 2000);
+		}
+		List<String> lines = Files.readAllLines(file);
+		assertEquals("heading: mods and graphics card", lines.get(1));
+		assertEquals(1, lines.stream().filter(line -> line.startsWith("heading")).count());
+		assertEquals("line 999", lines.getLast());
+	}
 }

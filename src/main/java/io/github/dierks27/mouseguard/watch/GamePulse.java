@@ -40,13 +40,18 @@ public final class GamePulse {
 	}
 
 	static volatile Thread renderThread;
+	/** Windows' handle of the game's window, 0 if there is none. A valid one may look negative. */
 	static volatile long windowHandle;
+	/** Whether the first tick has been here, so the fields above are final. */
+	static volatile boolean introduced;
 	static volatile Snapshot snapshot = Snapshot.NONE;
 	static volatile String graphics = "unknown";
 
 	static volatile Step step = Step.GAME;
 	static volatile long stepSinceMs;
 	static volatile long lastPictureMs;
+	static volatile long lastFrameMs;
+	static volatile long lastTickMs;
 	static volatile long lastEventPollMs;
 	static volatile long pictures;
 	static volatile long frames;
@@ -92,7 +97,7 @@ public final class GamePulse {
 
 	public static void frameEnd() {
 		frames++;
-		enter(Step.GAME);
+		lastFrameMs = enter(Step.GAME);
 	}
 
 	public static void submitStart() {
@@ -138,6 +143,7 @@ public final class GamePulse {
 
 	public static void tick(Snapshot now) {
 		ticks++;
+		lastTickMs = nowMs();
 		snapshot = now;
 	}
 
@@ -164,6 +170,20 @@ public final class GamePulse {
 
 	public static boolean hasController() {
 		return controllers > 0;
+	}
+
+	/**
+	 * Whether finished pictures can be counted at all. If another mod took away the place where the picture is shown,
+	 * none ever comes, though the surface is fine; that must not look like an endless freeze.
+	 */
+	static boolean canCountPictures() {
+		Snapshot now = snapshot;
+		return pictures > 0 || now.surfaceInvalid() || now.gameThinksMinimised();
+	}
+
+	/** The newest sign of a picture: the picture itself, or else the last finished frame or tick. */
+	static long lastPictureSignMs() {
+		return canCountPictures() ? lastPictureMs : Math.max(lastFrameMs, lastTickMs);
 	}
 
 	/** Starts new "longest" times, so a report only tells about its own time span. Small races don't matter here. */

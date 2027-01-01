@@ -22,20 +22,30 @@ public final class GameSide {
 
 	private static final SurfaceRecovery RECOVERY = new SurfaceRecovery();
 	private static int disagreeTicks;
+	private static boolean broken;
 
 	private GameSide() {
 	}
 
-	/** Once per client tick. */
+	/** Once per client tick. A version of the game that looks different inside must not crash because of the watch. */
 	public static void tick(Minecraft minecraft, boolean surfaceInvalid) {
-		if (!MouseGuard.enabled()) {
+		if (broken || !MouseGuard.enabled()) {
 			return;
 		}
+		try {
+			lookAround(minecraft, surfaceInvalid);
+		} catch (RuntimeException | LinkageError e) {
+			broken = true;
+			MouseGuard.LOGGER.warn("The freeze watch doesn't fit this version of the game and stops. The mouse guard is not affected.", e);
+		}
+	}
+
+	private static void lookAround(Minecraft minecraft, boolean surfaceInvalid) {
 		Window window = minecraft.getWindow();
 		if (window == null || window.handle() == 0) {
 			return;
 		}
-		if (GamePulse.windowHandle == 0) {
+		if (!GamePulse.introduced) {
 			firstTick(window);
 		}
 		long flags = SDLVideo.SDL_GetWindowFlags(window.handle());
@@ -72,9 +82,7 @@ public final class GameSide {
 		} catch (Throwable t) {
 			MouseGuard.LOGGER.warn("Could not ask for the Windows handle of the window: {}", t.toString());
 		}
-		if (GamePulse.windowHandle == 0) {
-			GamePulse.windowHandle = -1; // Not Windows; don't ask again.
-		}
+		GamePulse.introduced = true;
 	}
 
 	/**

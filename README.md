@@ -12,19 +12,26 @@ Install it in **her instance only**. Jeff's game doesn't need it.
 
 Now and then her picture froze for a while and came back by itself, while the game's sound went on. 1.1.0 does three things about that:
 
-1. **It tries to prevent it.** The most likely cause is that Windows wrongly believes her game has hung, because her window never gets the focus and Controlify 3 looks for controllers in an unlucky way ([Controlify #951](https://github.com/isXander/Controlify/issues/951)). Windows then lays a still copy of the picture over the running game. Mouse Guard switches these copies off for her game and lets her window answer Windows once a second. Nobody could test on the PC in question whether that is the whole story, so:
-2. **It keeps watch.** If no new picture appears for a second, or Windows calls her window "not responding", the file `logs/freeze-watch.txt` says when, for how long, and what the game was doing.
-3. **It works with Controlify 3.5.3 and 4.1.0.** Controlify 4 moved some of its code; Mouse Guard 1.0.0 would silently stop guarding that part of the mouse there. Controlify 4 also brings a newer controller library without the unlucky part, so updating it is a good idea. Copy her `config` folder first: Controlify 3 can't read the settings of Controlify 4.
+1. **It tries to prevent it.** The most likely cause is that Windows wrongly believes her game has hung. Several players report exactly that with Controlify 3 once the window has lost the focus ([#951](https://github.com/isXander/Controlify/issues/951), [#1013](https://github.com/isXander/Controlify/issues/1013)). Windows then lays a still copy of the picture over the running game. Mouse Guard asks Windows not to do that for her game, and lets her window answer Windows once a second. Nobody could test on the PC in question whether this is the cause there, or whether it is enough, so:
+2. **It keeps watch.** If no new picture appears for a second, or Windows calls her window "not responding", the file `logs/freeze-watch.txt` says when, for how long, and what the game was doing. Some causes it can only write down, not cure: a graphics card busy with the other game, or a PC short of memory.
+3. **It works with Controlify 3.5.3 and 4.1.0.** Controlify 4 moved some of its code; Mouse Guard 1.0.0 would silently stop guarding that part of the mouse there. Controlify 4 also brings a newer controller library; one player reports in #1013 that the false "not responding" was gone with it. So updating Controlify is the stronger cure, if this is the cause. Copy her `config` folder first: Controlify 3 can't read the settings of Controlify 4.
 
-### After the next freeze: send one file
+### If it freezes again: bring the picture back, then send one file
 
-1. Note the time.
+1. Note the time. Press **Alt+Tab** until her window is in front; a click into it may not be enough. Waiting helps too.
 2. In Prism, right-click her instance → **Folder** → open `logs` (in some versions inside `minecraft` or `.minecraft`).
 3. Send `freeze-watch.txt`. It can be taken while the game runs.
 
 The file stays under 1 MB. It contains times, window states, memory use, the names of the graphics card and the mods, and what the program was doing. It contains no player names, chat, server addresses, folder paths or window titles.
 
-If a freeze was *not* noticed, the file is useful too: every five minutes it says "all well", with the longest gap between two pictures. That would mean the game and Windows both thought everything was fine, and points to the graphics driver.
+The file has two kinds of entries:
+
+- **FREEZE**: no new picture for a second or more. The last line says whether the whole game stood still or only its picture, and the longest time without one.
+- **NOT RESPONDING**: the game went on drawing, but Windows held its window for dead. With Windows' still copies switched off, she may not have seen anything of it. If this happens every few seconds, it is summed up once a minute.
+
+If a freeze was *not* noticed, the file is useful too: every five minutes it says "all well", with the longest gap between two pictures. That would mean the game and Windows both thought everything was fine, and may point to the graphics driver or an overlay.
+
+Windows may no longer write "(Not Responding)" into the title of her window, because that belongs to the still copy. The file tells it instead.
 
 ## Install (Prism Launcher)
 
@@ -53,7 +60,7 @@ The first launch creates `config/mouse-guard.json` in the instance folder (Prism
 
 - `enabled`: `false` turns the mod off without removing the jar.
 - `debug`: `true` writes every blocked cursor call (with a short stack trace) and a summary of ignored mouse input to the game log (`logs/latest.log`). If anything still steals the mouse, turn this on and send the log.
-- `noGhostWindow` (Windows): tells Windows not to lay a still copy over her window when it thinks the game hangs. The price: should the game ever really hang, its window can't be moved or closed by mouse; the Task Manager still can.
+- `noGhostWindow` (Windows): asks Windows not to lay a still copy over her window when it thinks the game hangs. The price: should the game ever really hang, its window can't be moved or closed by mouse; the Task Manager still can.
 - `stayResponsive` (Windows): sends her own window one empty message every second, so Windows sees it answer. It doesn't touch focus, mouse or keyboard.
 - `recoverPicture`: if the game has lost its drawing surface and doesn't try again by itself, or wrongly thinks it is minimised, it is told to set the picture up again, as if the window had been resized. Happens after two seconds, then every five.
 - `noIdleLimitWithController`: while a controller is connected, no 30 or 10 pictures a second after 1 or 10 minutes without input. **Off**, because it makes the graphics card work for nobody, which could slow down the other window. Controlify already counts button presses and stick movements as input.
@@ -76,11 +83,11 @@ Minecraft 26.x uses **SDL3** (not GLFW) for its window and mouse. The real curso
 
 ### Against frozen pictures
 
-- **The likely cause** is known from code and from other people's reports, not from a measurement on that PC. Controlify 3.5.3 brings its own SDL 3.4.12 and runs it on the render thread. That SDL has a second, filtered Windows message loop there, and older SDL reports tie such a loop to "not responding" windows in the background. The game goes on drawing; Windows just covers it with a "ghost window".
+- **The likely cause** is known from code and from other people's reports, not from a measurement on that PC. Controlify 3.5.3 brings its own SDL 3.4.12 and runs it on the render thread, next to the game's own SDL. That SDL has a second, filtered Windows message loop there, which the SDL in Controlify 4.1.0 no longer has. The game goes on drawing; Windows just covers it with a "ghost window".
 - `DisableProcessWindowsGhosting` (user32, called once at start) switches ghost windows off for this process only.
 - The empty message is `WM_NULL`, sent with `PostMessage` to our own window, and only while the game is fetching its events. That it keeps Windows content is an educated guess; that it does no harm is certain enough to have it on.
-- `watch.FreezeWatch` is a thread of its own that looks four times a second at a few numbers the render thread leaves behind (`watch.GamePulse`), and asks Windows with `IsHungAppWindow`. Nothing waits for it. Stack traces are only taken during a freeze, once a second, at most ten.
-- The mixins in `mixin.watch` only take times and read flags. The one thing they change is the game's own "set up the surface again" flag, for `recoverPicture`. All of them are optional (`require = 0`): if another mod changes these places, the watch sees less, but the game still starts.
+- `watch.FreezeWatch` is a thread of its own that looks four times a second at a few numbers the render thread leaves behind (`watch.GamePulse`), and asks Windows with `IsHungAppWindow`. Nothing waits for it. Stack traces are only taken during a freeze, once a second at first, at most thirty. Files are written by a second thread (`watch.ReportWriter`), so a slow disk holds up neither the watch nor the empty messages; if the disk was slow, the file says so.
+- The mixins in `mixin.watch` only take times and read flags. The one thing they change is the game's own "set up the surface again" flag, for `recoverPicture`. They have a mixin file of their own that is not `required`: if another mod or a later 26.3.x changes these places, the watch sees less or switches itself off, and the game still starts. The mouse guard itself stays strict.
 - There is no "pretend click": a real one would need the focus, which is exactly what this mod must not take.
 
 ## Manual test

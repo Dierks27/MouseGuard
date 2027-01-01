@@ -1,5 +1,6 @@
 package io.github.dierks27.mouseguard.watch;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -7,16 +8,25 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.Arrays;
 
-/** A text file that never grows past a limit: when it would, the older half is dropped at a line break. */
+/**
+ * A text file that never grows past a limit: when it would, the older half is dropped at a line break. The heading of the
+ * running game is written again above what is left, so the mods and the graphics card are never lost.
+ */
 public final class BoundedLog {
 	private static final String CUT_NOTE = "(older lines were dropped to keep this file small)\n";
 
 	private final Path file;
 	private final int maxBytes;
+	private volatile byte[] heading = new byte[0];
 
 	public BoundedLog(Path file, int maxBytes) {
 		this.file = file;
 		this.maxBytes = maxBytes;
+	}
+
+	public void setHeading(String text) {
+		byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
+		heading = bytes.length > maxBytes / 4 ? Arrays.copyOf(bytes, maxBytes / 4) : bytes;
 	}
 
 	public void append(String text) throws IOException {
@@ -34,15 +44,17 @@ public final class BoundedLog {
 
 	private void dropOlderHalf() throws IOException {
 		byte[] old = Files.readAllBytes(file);
-		int keep = Math.max(0, maxBytes / 2 - CUT_NOTE.length());
+		byte[] heading = this.heading;
+		byte[] note = CUT_NOTE.getBytes(StandardCharsets.UTF_8);
+		int keep = Math.max(0, maxBytes / 2 - note.length - heading.length);
 		int from = Math.max(0, old.length - keep);
 		while (from > 0 && from < old.length && old[from - 1] != '\n') {
 			from++;
 		}
-		byte[] note = CUT_NOTE.getBytes(StandardCharsets.UTF_8);
-		byte[] out = new byte[note.length + old.length - from];
-		System.arraycopy(note, 0, out, 0, note.length);
-		System.arraycopy(old, from, out, note.length, old.length - from);
-		Files.write(file, out);
+		ByteArrayOutputStream out = new ByteArrayOutputStream(maxBytes / 2);
+		out.write(note);
+		out.write(heading);
+		out.write(old, from, old.length - from);
+		Files.write(file, out.toByteArray());
 	}
 }
